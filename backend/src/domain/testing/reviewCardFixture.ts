@@ -3,6 +3,9 @@ import { MetricRegistry } from '../metric/MetricRegistry.js';
 
 let generatedCardCount = 0;
 
+/** Propriétaire par défaut des fiches de test. */
+export const TEST_OWNER_ID = 'alice';
+
 /** Génère un identifiant de fiche unique et lisible pour les tests. */
 export function aCardId(): string {
   generatedCardCount += 1;
@@ -14,6 +17,7 @@ export function aReviewCard(overrides: Partial<ReviewCardSnapshot> = {}): Review
   return ReviewCard.restore(
     {
       id: aCardId(),
+      ownerId: TEST_OWNER_ID,
       module: 'src/order/OrderService.ts',
       metric: 'CYCLOMATIC_COMPLEXITY',
       threshold: 10,

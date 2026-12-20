@@ -6,6 +6,7 @@ import type { Metric, MetricCode } from '../metric/Metric.js';
 import type { MetricRegistry } from '../metric/MetricRegistry.js';
 import { AggregateRoot } from '../shared/AggregateRoot.js';
 import { ReviewDate } from '../shared/ReviewDate.js';
+import { UserId } from '../shared/UserId.js';
 import { CardId } from './CardId.js';
 import { Level } from './Level.js';
 import { ModulePath } from './ModulePath.js';
@@ -15,6 +16,7 @@ import { Threshold } from './Threshold.js';
 
 export interface NewReviewCard {
   readonly id: CardId;
+  readonly ownerId: UserId;
   readonly module: ModulePath;
   readonly metric: Metric;
   readonly threshold: Threshold;
@@ -29,6 +31,7 @@ export interface ReviewOptions {
 /** État primitif d'une fiche, utilisé par les adaptateurs de persistance. */
 export interface ReviewCardSnapshot {
   readonly id: string;
+  readonly ownerId: string;
   readonly module: string;
   readonly metric: MetricCode;
   readonly threshold: number;
@@ -41,6 +44,7 @@ export interface ReviewCardSnapshot {
 export class ReviewCard extends AggregateRoot {
   private constructor(
     readonly id: CardId,
+    readonly ownerId: UserId,
     readonly module: ModulePath,
     readonly metric: Metric,
     readonly threshold: Threshold,
@@ -51,13 +55,14 @@ export class ReviewCard extends AggregateRoot {
     super();
   }
 
-  static create({ id, module, metric, threshold, tags = Tags.none() }: NewReviewCard): ReviewCard {
-    return new ReviewCard(id, module, metric, threshold, tags, Level.initial(), null);
+  static create({ id, ownerId, module, metric, threshold, tags = Tags.none() }: NewReviewCard): ReviewCard {
+    return new ReviewCard(id, ownerId, module, metric, threshold, tags, Level.initial(), null);
   }
 
   static restore(snapshot: ReviewCardSnapshot, metrics: MetricRegistry): ReviewCard {
     return new ReviewCard(
       CardId.fromString(snapshot.id),
+      UserId.of(snapshot.ownerId),
       ModulePath.of(snapshot.module),
       metrics.findByCode(snapshot.metric),
       Threshold.of(snapshot.threshold),
@@ -65,6 +70,10 @@ export class ReviewCard extends AggregateRoot {
       Level.fromName(snapshot.level),
       snapshot.lastReviewDate === null ? null : ReviewDate.fromString(snapshot.lastReviewDate),
     );
+  }
+
+  isOwnedBy(userId: UserId): boolean {
+    return this.ownerId.equals(userId);
   }
 
   get level(): Level {
@@ -112,6 +121,7 @@ export class ReviewCard extends AggregateRoot {
   toSnapshot(): ReviewCardSnapshot {
     return {
       id: this.id.toString(),
+      ownerId: this.ownerId.toString(),
       module: this.module.toString(),
       metric: this.metric.code,
       threshold: this.threshold.value,

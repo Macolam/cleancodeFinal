@@ -27,3 +27,4 @@ export {
 } from './session/ReviewSessionPlanner.js';
 export { DomainError } from './shared/DomainError.js';
 export { InvalidReviewDateError, ReviewDate } from './shared/ReviewDate.js';
+export { InvalidUserIdError, UserId } from './shared/UserId.js';
