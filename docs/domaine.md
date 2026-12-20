@@ -20,6 +20,7 @@ Le domaine (`backend/src/domain`) ne dépend d'aucun framework : ni Express, ni 
 | Sens de comparaison | `Comparison` (`AT_LEAST`, `AT_MOST`) | Stratégie |
 | Dérogation | `review(..., { forceConformity: true })` → `waived` | Comportement de `ReviewCard` |
 | Date de revue | `ReviewDate` | Objet valeur (AAAA-MM-JJ, sans heure) |
+| Propriétaire | `UserId` | Objet valeur (non vide), porté par chaque fiche (`ownerId`) |
 | Planification d'une session | `ReviewSessionPlanner` | Service de domaine |
 | Horloge | `ClockPort` | Port secondaire |
 | Fiche revue / stabilisée | `CardReviewed`, `CardStabilized` | Événements de domaine |
@@ -31,6 +32,7 @@ classDiagram
   class ReviewCard {
     <<Aggregate Root>>
     CardId id
+    UserId ownerId
     ModulePath module
     Metric metric
     Threshold threshold
@@ -42,6 +44,7 @@ classDiagram
     evaluate(MeasuredValue) Evaluation
     review(MeasuredValue, ReviewDate, options) ReviewOutcome
     isDueOn(ReviewDate) bool
+    isOwnedBy(UserId) bool
   }
   class ReviewSession {
     <<Aggregate Root>>
@@ -73,7 +76,7 @@ classDiagram
 - **ReviewCard** : seule la fiche fait évoluer son niveau. Conforme (ou dérogation) : niveau supérieur ; niveau 6 conforme : `STABILIZED`. Écart ≤ 20 % : recul d'un niveau (minimum 1). Écart > 20 % : retour au niveau 1. Une fiche stabilisée ne peut plus être revue.
 - **ReviewSession** : référence les fiches **par identifiant** (pas d'agrégat imbriqué) et refuse la revue d'une fiche non proposée (`CardNotInSessionError`).
 - **Une modification d'agrégat par opération** : revoir une fiche ne modifie que `ReviewCard`. Une fiche est « évaluée dans la session » si sa `lastReviewDate` est la date de la session ; la session reste immuable.
-- **Un repository par racine d'agrégat** : `CardRepository`, `ReviewSessionRepository`.
+- **Un repository par racine d'agrégat** : `CardRepository`, `ReviewSessionRepository`. Tous deux filtrent par propriétaire (`findAllByOwner`, sessions rangées par `UserId`).
 
 ## Règles de planification (`ReviewSessionPlanner`)
 
@@ -82,15 +85,19 @@ classDiagram
 - Une fiche `STABILIZED` n'est jamais proposée.
 - **Une seule session par jour** (`SessionAlreadyStartedError`), jamais antérieure à la dernière (`SessionOutOfOrderError`).
 
-## Erreurs de domaine → HTTP (à appliquer dans l'infrastructure)
+## Erreurs → HTTP (appliqué par `infrastructure/http/errorHandler.ts`)
 
-| Erreur | HTTP |
-|---|---|
-| `InvalidThresholdError`, `InvalidModulePathError`, `UnknownMetricError`, `InvalidMeasureError`, `InvalidReviewDateError`, `CardNotInSessionError`, `CardStabilizedError` | 400 |
-| `InvalidCardIdError` (identifiant de chemin mal formé) | 404 |
-| `SessionAlreadyStartedError`, `SessionOutOfOrderError` | 409 |
+| Erreur | Origine | HTTP |
+|---|---|---|
+| `InvalidThresholdError`, `InvalidModulePathError`, `UnknownMetricError`, `InvalidMeasureError`, `InvalidReviewDateError`, `CardNotInSessionError`, `CardStabilizedError`, `InvalidUserIdError` | domaine | 400 |
+| `NoReviewSessionError` (revue sans session démarrée) | application | 400 |
+| `InvalidRequestError` (champ manquant ou mal typé), JSON mal formé | HTTP | 400 |
+| `AuthenticationError` (en-tête `Authorization` mal formé) | application | 401 |
+| `InvalidCardIdError` (identifiant de chemin mal formé), `CardNotFoundError` (fiche inexistante ou d'un autre utilisateur) | domaine, application | 404 |
+| `SessionAlreadyStartedError`, `SessionOutOfOrderError` | domaine | 409 |
+| Toute autre erreur | — | 500, message générique (détail journalisé) |
 
-Toutes héritent de `DomainError` ; leur `message` est prêt pour le format `{ message }` du contrat.
+Toutes les réponses d'erreur ont le format `{ message }` du contrat.
 
 ## Extension : ajouter une métrique
 

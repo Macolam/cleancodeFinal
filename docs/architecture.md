@@ -61,20 +61,41 @@ sequenceDiagram
 
 ## 3. Back : couches et responsabilités
 
-Le back est conçu par les autres membres du groupe selon le même découpage ; voici les responsabilités attendues.
+| Couche | Dossier | Responsabilité | Dépend de |
+|---|---|---|---|
+| Domaine | `backend/src/domain` | Agrégats `ReviewCard` et `ReviewSession`, objets valeur (`Level`, `Threshold`, `Deviation`, `UserId`…), métriques extensibles, règles de changement de niveau, ports secondaires `CardRepository`, `ReviewSessionRepository`, `ClockPort`. Détails : `docs/domaine.md`. | rien |
+| Application | `backend/src/application` | Un cas d'usage par classe : `ListMetrics`, `CreateCard`, `ListCards`, `StartReviewSession`, `EvaluateMeasure`, `RecordReview`. Ports propres à l'application : `AuthPort`, `DomainEventPublisher`. | domaine |
+| Infrastructure | `backend/src/infrastructure` | Entrant : `http/` (Express, une route par cas d'usage, conversion JSON ↔ domaine, erreurs → HTTP). Sortants : `persistence/` (repositories en mémoire), `clock/SystemClock`, `event/InMemoryDomainEventPublisher`, `auth/StubBearerAuth`, `seed/` (fiches de démonstration). | application, domaine |
+| Composition | `backend/src/infrastructure/composition.ts`, `backend/src/main.ts` | Seul endroit qui choisit les adaptateurs et assemble les cas d'usage ; `main.ts` démarre le serveur. | tout |
 
-| Couche | Dossier | Responsabilité |
-|---|---|---|
-| Domaine | `backend/src/domain` | Agrégats `ReviewCard` et `ReviewSession`, value objects `Level`, `Threshold`, `Deviation`, constante `MINOR_DEVIATION_TOLERANCE`, métriques extensibles (une classe par métrique + registre), règles de changement de niveau, ports secondaires `CardRepository`, `ClockPort`. |
-| Application | `backend/src/application` | Cas d'usage : créer une fiche, lister (filtre par tags), démarrer une session, évaluer une mesure, enregistrer une revue. |
-| Infrastructure | `backend/src/infrastructure` | Contrôleurs REST conformes au Swagger (entrant) ; repository en mémoire avec jeu `seedCards` et horloge système (sortants). |
+Flux d'une revue : `PATCH /cards/{id}/review` → `routes.ts` (lecture du corps) → `RecordReview.execute` → `OwnedCards` retrouve la fiche de l'utilisateur → `ReviewSessionRepository.findLatest` → `ReviewSession.assertIncludes` → `ReviewCard.review` → `CardRepository.save` → publication de `CardReviewed` (et `CardStabilized`) → réponse `ReviewOutcome`.
 
-## 4. Gestion des utilisateurs (architecture seulement)
+Choix d'implémentation :
 
-Aucune implémentation, mais le code est prêt à l'accueillir :
+- **Date d'une revue** : la revue est datée du jour de la **dernière session** de l'utilisateur. C'est ce qui la marque « évaluée dans la session » et permet de démarrer une session à une date choisie (`POST /review-sessions` avec `date`) puis d'y revoir les fiches. Sans session démarrée, la revue est refusée (400).
+- **Corps de requête** : les types et champs requis sont vérifiés dans l'adaptateur HTTP (`requestParsing.ts`, 400) ; les règles métier (seuil > 0, mesure ≥ 0, module non vide…) restent dans le domaine.
+- **Persistance en mémoire** : les données sont perdues à l'arrêt du serveur ; une base de données ne demanderait qu'un nouvel adaptateur des deux repositories.
 
-- Le back porte un `UserId` sur chaque fiche ; les cas d'usage reçoivent l'utilisateur courant et le repository filtre par propriétaire.
-- Un port `AuthPort` (vérifier un jeton → `UserId`) est appelé par un middleware d'adaptateur entrant ; le domaine ne connaît pas l'authentification.
+### Lancer le back
+
+```bash
+cd backend
+npm ci
+npm run dev        # serveur sur http://localhost:8080, rechargé à chaque modification
+npm run build && npm start   # version compilée
+npm run test:coverage
+```
+
+Variables d'environnement : `PORT` (défaut `8080`), `SEED=false` pour démarrer sans les fiches de démonstration. Le CORS est ouvert pour que le front (port 5173) puisse appeler le back.
+
+## 4. Gestion des utilisateurs (architecture)
+
+Pas de compte ni de connexion, mais tout le chemin est en place :
+
+- Chaque fiche porte un `ownerId` (`UserId`), et les sessions sont rangées par utilisateur : chacun a sa propre session du jour.
+- Les cas d'usage reçoivent l'utilisateur courant ; `CardRepository.findAllByOwner` et `ReviewSessionRepository` filtrent par propriétaire. La fiche d'un autre utilisateur est traitée comme introuvable (404).
+- Le port `AuthPort` (`application/port/AuthPort.ts`) transforme l'en-tête `Authorization` en `UserId` ; le middleware `infrastructure/http/authenticate.ts` l'appelle avant chaque route. Le domaine ne connaît pas l'authentification.
+- L'adaptateur fourni, `StubBearerAuth`, est volontairement factice : `Bearer alice` identifie l'utilisateur `alice`, et une requête sans jeton est attribuée à `default-user`, pour rester compatible avec le contrat (qui n'a pas d'authentification). Un vrai adaptateur (JWT, OAuth…) remplacerait cette seule classe dans `composition.ts`.
 - Côté front, un futur adaptateur ajouterait le jeton dans `HttpReviewApi` (un seul point de modification) ; l'UI n'a pas à changer.
 
 ## 5. Notifications (architecture seulement)
@@ -84,5 +105,7 @@ Le front expose le port `ReminderScheduler` (`src/application/ports/ReminderSche
 ## 6. Extension : exemples
 
 - **Nouvelle métrique** : côté back, une nouvelle classe de métrique enregistrée dans le registre ; côté front, rien à changer, car la liste vient de `GET /metrics` et alimente le formulaire.
+- **Nouveau stockage** (base de données) : côté back, deux adaptateurs qui réalisent `CardRepository` et `ReviewSessionRepository`, branchés dans `composition.ts`.
+- **Notifications** : côté back, un adaptateur de `DomainEventPublisher` qui réagit à `CardReviewed` et `CardStabilized`.
 - **Nouveau cas d'usage front** : une classe dans `application/useCases.ts` plus une méthode sur le port `ReviewApi` ; l'UI l'obtient par le contexte.
 - **Autre transport** (GraphQL, mock) : un nouvel adaptateur de `ReviewApi`, sans toucher au reste.
