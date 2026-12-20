@@ -13,6 +13,7 @@ import { InMemoryDomainEventPublisher } from './event/InMemoryDomainEventPublish
 import { createApp } from './http/createApp.js';
 import { InMemoryCardRepository } from './persistence/InMemoryCardRepository.js';
 import { InMemoryReviewSessionRepository } from './persistence/InMemoryReviewSessionRepository.js';
+import { seedCards } from './seed/seedCards.js';
 
 /** Utilisateur des requêtes sans jeton : le contrat ne prévoit pas d'authentification. */
 export const DEFAULT_USER_ID = UserId.of('default-user');
@@ -22,6 +23,13 @@ export interface BackendOptions {
   readonly auth?: AuthPort;
   readonly metrics?: MetricRegistry;
   readonly logError?: (error: unknown) => void;
+}
+
+/** Back prêt à servir, rempli avec le jeu de démonstration de l'utilisateur par défaut. */
+export async function createSeededBackend(options: BackendOptions = {}) {
+  const backend = createBackend(options);
+  await seedCards(backend.cards, backend.metrics, DEFAULT_USER_ID, backend.clock.today());
+  return backend;
 }
 
 /** Racine de composition : seul endroit qui choisit les adaptateurs et assemble les cas d'usage. */
@@ -45,5 +53,5 @@ export function createBackend({
     recordReview: new RecordReview(ownedCards, cards, sessions, events),
   };
 
-  return { app: createApp({ useCases, auth, logError }), useCases, cards, sessions, events };
+  return { app: createApp({ useCases, auth, logError }), useCases, cards, sessions, events, metrics, clock };
 }
