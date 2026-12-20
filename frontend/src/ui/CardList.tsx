@@ -1,5 +1,5 @@
-import { levelLabel } from '../domain/level';
 import type { Card, Metric } from '../domain/model';
+import { LevelBadge } from './LevelBadge';
 
 interface CardListProps {
   cards: Card[];
@@ -7,10 +7,10 @@ interface CardListProps {
 }
 
 export function CardList({ cards, metrics }: CardListProps) {
-  if (cards.length === 0) return <p>Aucune fiche.</p>;
+  if (cards.length === 0) return <p className="muted">Aucune fiche.</p>;
 
   return (
-    <ul aria-label="Fiches de revue">
+    <ul aria-label="Fiches de revue" className="card-grid">
       {cards.map((card) => (
         <CardRow key={card.id} card={card} metric={metrics.find((metric) => metric.code === card.metric)} />
       ))}
@@ -20,12 +20,18 @@ export function CardList({ cards, metrics }: CardListProps) {
 
 function CardRow({ card, metric }: { card: Card; metric?: Metric }) {
   return (
-    <li>
-      <strong>{card.module}</strong> — {metric?.label ?? card.metric} : seuil {card.threshold} {metric?.unit}
-      <br />
-      <span>{levelLabel(card.level)}</span>
-      {card.lastReviewDate ? <span> · dernière revue le {card.lastReviewDate}</span> : null}
-      {card.tags && card.tags.length > 0 ? <span> · tags : {card.tags.join(', ')}</span> : null}
+    <li className="card">
+      <div className="card-title">
+        <strong>{card.module}</strong>
+        <LevelBadge level={card.level} />
+      </div>
+      <span>{metric?.label ?? card.metric} : seuil {card.threshold} {metric?.unit}</span>
+      {card.lastReviewDate ? <span className="muted">dernière revue le {card.lastReviewDate}</span> : null}
+      <span className="tags">
+        {card.tags?.map((tag) => (
+          <span key={tag} className="tag">{tag}</span>
+        ))}
+      </span>
     </li>
   );
 }

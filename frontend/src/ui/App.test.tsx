@@ -2,13 +2,13 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiError, type ReviewApi } from '../application/ports/ReviewApi';
 import { createUseCases } from '../application/useCases';
-import { aCard, aStubApi, anEvaluation, anOutcome } from '../test/fixtures';
+import { aCard, aSessionStore, aStubApi, anEvaluation, anOutcome } from '../test/fixtures';
 import { App } from './App';
 import { UseCasesProvider } from './UseCasesContext';
 
-function renderApp(api: ReviewApi) {
+function renderApp(api: ReviewApi, store = aSessionStore()) {
   render(
-    <UseCasesProvider useCases={createUseCases(api)}>
+    <UseCasesProvider useCases={createUseCases(api, store)}>
       <App />
     </UseCasesProvider>,
   );
@@ -26,7 +26,7 @@ describe('liste des fiches', () => {
     expect(within(list).getByText('src/order/OrderService.ts')).toBeInTheDocument();
     expect(within(list).getByText(/Complexité cyclomatique maximale/)).toBeInTheDocument();
     expect(within(list).getByText('Niveau 1')).toBeInTheDocument();
-    expect(within(list).getByText(/tags : back/)).toBeInTheDocument();
+    expect(within(list).getByText('back')).toBeInTheDocument();
   });
 
   it('affiche la dernière revue quand elle existe', async () => {
@@ -179,6 +179,34 @@ describe('session de revue', () => {
     await user.type(within(item).getByLabelText(/Mesure pour/), '8');
     await user.click(within(item).getByRole('button', { name: 'Valider la revue' }));
     expect(await within(item).findByRole('alert')).toHaveTextContent('Fiche non proposée aujourd’hui');
+  });
+});
+
+describe('reprise et rafraîchissement', () => {
+  const today = new Date().toLocaleDateString('en-CA');
+
+  it('retrouve la session du jour et ses résultats après un rechargement', async () => {
+    const store = aSessionStore({ session: { date: today, cards: [aCard()] }, outcomes: { [aCard().id]: anOutcome() } });
+    renderApp(aStubApi(), store);
+    expect(await screen.findByLabelText('Résultat de la revue')).toHaveTextContent('Niveau 1 → Niveau 2');
+  });
+
+  it('ignore la session d’un autre jour', async () => {
+    const store = aSessionStore({ session: { date: '2000-01-01', cards: [aCard()] }, outcomes: {} });
+    renderApp(aStubApi(), store);
+    await screen.findByRole('list', { name: 'Fiches de revue' });
+    expect(screen.queryByText(/Session du/)).not.toBeInTheDocument();
+  });
+
+  it('rafraîchit la liste des fiches après une revue', async () => {
+    const api = aStubApi();
+    const user = userEvent.setup();
+    renderApp(api);
+    const item = await startSession(user);
+    await user.type(within(item).getByLabelText(/Mesure pour/), '8');
+    await user.click(within(item).getByRole('button', { name: 'Valider la revue' }));
+    await within(item).findByLabelText('Résultat de la revue');
+    expect(api.listCards).toHaveBeenCalledTimes(2);
   });
 });
 

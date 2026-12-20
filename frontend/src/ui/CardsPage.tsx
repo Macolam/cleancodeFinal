@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { CardDraftInput } from '../domain/cardDraft';
-import { parseTags } from '../domain/cardDraft';
+import { parseTags, type CardDraftInput } from '../domain/cardDraft';
 import type { Card, Metric } from '../domain/model';
 import { CardList } from './CardList';
 import { CreateCardForm } from './CreateCardForm';
 import { errorMessage } from './errorMessage';
 import { useUseCases } from './UseCasesContext';
 
-export function CardsPage({ metrics }: { metrics: Metric[] }) {
+interface CardsPageProps {
+  metrics: Metric[];
+  /** Change quand les fiches ont été modifiées ailleurs, pour recharger la liste. */
+  refreshKey: number;
+}
+
+export function CardsPage({ metrics, refreshKey }: CardsPageProps) {
   const { listCards, createCard } = useUseCases();
   const [cards, setCards] = useState<Card[]>([]);
   const [tagFilter, setTagFilter] = useState('');
@@ -24,7 +29,7 @@ export function CardsPage({ metrics }: { metrics: Metric[] }) {
 
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshKey]);
 
   async function create(input: CardDraftInput) {
     await createCard.execute(input);
@@ -32,12 +37,12 @@ export function CardsPage({ metrics }: { metrics: Metric[] }) {
   }
 
   return (
-    <section aria-label="Fiches">
+    <section aria-label="Fiches" className="panel">
       <h2>Fiches de revue</h2>
       <CreateCardForm metrics={metrics} onCreate={create} />
-      <label>
+      <label className="filter">
         Filtrer par tags (séparés par des virgules)
-        <input value={tagFilter} onChange={(event) => setTagFilter(event.target.value)} />
+        <input value={tagFilter} placeholder="back, domain" onChange={(event) => setTagFilter(event.target.value)} />
       </label>
       {error ? <p role="alert">{error}</p> : null}
       <CardList cards={cards} metrics={metrics} />

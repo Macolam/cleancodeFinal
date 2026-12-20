@@ -1,4 +1,5 @@
 import type { ReviewApi } from '../application/ports/ReviewApi';
+import type { SessionProgress, SessionStore } from '../application/ports/SessionStore';
 import type { Card, Evaluation, Metric, ReviewOutcome } from '../domain/model';
 
 export const COMPLEXITY_METRIC: Metric = {
@@ -59,5 +60,15 @@ export function aStubApi(overrides: Partial<ReviewApi> = {}): ReviewApi {
     evaluateMeasure: vi.fn().mockResolvedValue(anEvaluation()),
     reviewCard: vi.fn().mockResolvedValue(anOutcome()),
     ...overrides,
+  };
+}
+
+export function aSessionStore(initial: SessionProgress | null = null): SessionStore {
+  let progress = initial;
+  return {
+    load: () => progress,
+    save: (saved) => {
+      progress = saved;
+    },
   };
 }
