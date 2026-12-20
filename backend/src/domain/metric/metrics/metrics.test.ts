@@ -7,13 +7,13 @@ import { ParameterCount } from './ParameterCount.js';
 import { TestCoverage } from './TestCoverage.js';
 
 describe('métriques disponibles', () => {
-  it.each<[Metric, string, string, string, string]>([
-    [new TestCoverage(), 'TEST_COVERAGE', 'Couverture de test', '%', 'AT_LEAST'],
-    [new CyclomaticComplexity(), 'CYCLOMATIC_COMPLEXITY', 'Complexité cyclomatique maximale', '', 'AT_MOST'],
-    [new FunctionLength(), 'FUNCTION_LENGTH', 'Longueur maximale d’une fonction', 'lignes', 'AT_MOST'],
-    [new ParameterCount(), 'PARAMETER_COUNT', 'Nombre maximal de paramètres d’une fonction', '', 'AT_MOST'],
-    [new DuplicationRate(), 'DUPLICATION_RATE', 'Taux de duplication', '%', 'AT_MOST'],
-  ])('%o', (metric, code, label, unit, comparison) => {
+  it.each<[string, Metric, string, string, string]>([
+    ['TEST_COVERAGE', new TestCoverage(), 'Couverture de test', '%', 'AT_LEAST'],
+    ['CYCLOMATIC_COMPLEXITY', new CyclomaticComplexity(), 'Complexité cyclomatique maximale', '', 'AT_MOST'],
+    ['FUNCTION_LENGTH', new FunctionLength(), 'Longueur maximale d’une fonction', 'lignes', 'AT_MOST'],
+    ['PARAMETER_COUNT', new ParameterCount(), 'Nombre maximal de paramètres d’une fonction', '', 'AT_MOST'],
+    ['DUPLICATION_RATE', new DuplicationRate(), 'Taux de duplication', '%', 'AT_MOST'],
+  ])('%s : libellé, unité et sens de comparaison', (code, metric, label, unit, comparison) => {
     expect(metric.code).toBe(code);
     expect(metric.label).toBe(label);
     expect(metric.unit).toBe(unit);
