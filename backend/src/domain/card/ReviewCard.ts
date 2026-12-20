@@ -1,7 +1,10 @@
+import { CardReviewed } from '../event/CardReviewed.js';
+import { CardStabilized } from '../event/CardStabilized.js';
 import { Evaluation } from '../evaluation/Evaluation.js';
 import type { MeasuredValue } from '../evaluation/MeasuredValue.js';
 import type { Metric, MetricCode } from '../metric/Metric.js';
 import type { MetricRegistry } from '../metric/MetricRegistry.js';
+import { AggregateRoot } from '../shared/AggregateRoot.js';
 import { ReviewDate } from '../shared/ReviewDate.js';
 import { CardId } from './CardId.js';
 import { Level } from './Level.js';
@@ -35,7 +38,7 @@ export interface ReviewCardSnapshot {
 }
 
 /** Racine d'agrégat : fiche de revue d'un module selon une métrique et un seuil. */
-export class ReviewCard {
+export class ReviewCard extends AggregateRoot {
   private constructor(
     readonly id: CardId,
     readonly module: ModulePath,
@@ -44,7 +47,9 @@ export class ReviewCard {
     readonly tags: Tags,
     private currentLevel: Level,
     private lastReview: ReviewDate | null,
-  ) {}
+  ) {
+    super();
+  }
 
   static create({ id, module, metric, threshold, tags = Tags.none() }: NewReviewCard): ReviewCard {
     return new ReviewCard(id, module, metric, threshold, tags, Level.initial(), null);
@@ -62,6 +67,14 @@ export class ReviewCard {
     );
   }
 
+  get level(): Level {
+    return this.currentLevel;
+  }
+
+  get lastReviewDate(): ReviewDate | null {
+    return this.lastReview;
+  }
+
   /** Compare une mesure au seuil de la fiche, sans changer son état. */
   evaluate(measuredValue: MeasuredValue): Evaluation {
     return Evaluation.of(this.metric.comparison, this.threshold, measuredValue);
@@ -72,8 +85,12 @@ export class ReviewCard {
     const previousLevel = this.currentLevel;
     const evaluation = this.evaluate(measuredValue);
     const waived = forceConformity && !evaluation.isConform();
-    this.currentLevel = previousLevel.afterReview(waived ? 'CONFORM' : evaluation.conformity);
+    const retainedConformity = waived ? 'CONFORM' : evaluation.conformity;
+
+    this.currentLevel = previousLevel.afterReview(retainedConformity);
     this.lastReview = date;
+    this.recordReviewEvents(date, previousLevel, evaluation, waived);
+
     return { card: this, evaluation, previousLevel, waived };
   }
 
@@ -104,11 +121,10 @@ export class ReviewCard {
     };
   }
 
-  get level(): Level {
-    return this.currentLevel;
-  }
-
-  get lastReviewDate(): ReviewDate | null {
-    return this.lastReview;
+  private recordReviewEvents(date: ReviewDate, previousLevel: Level, evaluation: Evaluation, waived: boolean): void {
+    this.record(new CardReviewed(this.id, date, previousLevel, this.currentLevel, evaluation.conformity, waived));
+    if (this.currentLevel.isStabilized()) {
+      this.record(new CardStabilized(this.id, date));
+    }
   }
 }
