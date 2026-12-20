@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Conformity } from '../evaluation/Conformity.js';
 import { CardStabilizedError, InvalidLevelError, Level, type LevelName } from './Level.js';
 
 const level = (name: LevelName) => Level.fromName(name);
@@ -74,6 +75,18 @@ describe('Level', () => {
       expect(() => stabilized.promote()).toThrow(CardStabilizedError);
       expect(() => stabilized.demote()).toThrow(CardStabilizedError);
       expect(() => stabilized.reset()).toThrow(CardStabilizedError);
+    });
+  });
+
+  describe('après une revue', () => {
+    it.each<[LevelName, Conformity, LevelName]>([
+      ['LEVEL_3', 'CONFORM', 'LEVEL_4'],
+      ['LEVEL_6', 'CONFORM', 'STABILIZED'],
+      ['LEVEL_3', 'MINOR_DEVIATION', 'LEVEL_2'],
+      ['LEVEL_1', 'MINOR_DEVIATION', 'LEVEL_1'],
+      ['LEVEL_5', 'MAJOR_DEVIATION', 'LEVEL_1'],
+    ])('le %s avec le résultat %s mène au %s', (from, conformity, to) => {
+      expect(level(from).afterReview(conformity).name).toBe(to);
     });
   });
 });

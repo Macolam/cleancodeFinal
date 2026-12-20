@@ -1,3 +1,4 @@
+import type { Conformity } from '../evaluation/Conformity.js';
 import { DomainError } from '../shared/DomainError.js';
 
 const REVIEW_DELAYS_IN_DAYS = [1, 2, 3, 5, 8, 13] as const;
@@ -42,6 +43,17 @@ export class Level {
 
   isStabilized(): boolean {
     return this.index === STABILIZED_INDEX;
+  }
+
+  afterReview(conformity: Conformity): Level {
+    switch (conformity) {
+      case 'CONFORM':
+        return this.promote();
+      case 'MINOR_DEVIATION':
+        return this.demote();
+      case 'MAJOR_DEVIATION':
+        return this.reset();
+    }
   }
 
   /** Conforme : niveau supérieur ; depuis le niveau 6, la fiche est stabilisée. */
